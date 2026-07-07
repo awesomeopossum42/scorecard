@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQM Scorecard | Incoming & CATSWeb</title>
+  <script src="https://www.gstatic.com/charts/loader.js"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    :root{
+      --siemens-dark:#000028;
+      --siemens-teal:#00CCCC;
+      --siemens-teal-dark:#009999;
+      --siemens-blue:#005F87;
+      --siemens-red:#E4002B;
+      --siemens-green:#00A676;
+      --siemens-yellow:#FFC845;
+      --bg:#F5F8FA;
+      --card:#FFFFFF;
+      --text:#1E2A32;
+      --muted:#6B7A86;
+      --line:#D8E1E8;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:Segoe UI, Arial, sans-serif;
+      background:var(--bg);
+      color:var(--text);
+    }
+    .topbar{
+      background:linear-gradient(90deg,var(--siemens-dark),#003B4D 70%,var(--siemens-teal-dark));
+      color:white;
+      padding:22px 28px;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:20px;
+    }
+    .title h1{margin:0;font-size:26px;letter-spacing:.2px;font-weight:700}
+    .title p{margin:6px 0 0;color:#CFE8EE;font-size:13px}
+    .badge{
+      border:1px solid rgba(255,255,255,.35);
+      border-radius:999px;
+      padding:8px 14px;
+      font-size:13px;
+      color:#EAFBFF;
+      white-space:nowrap;
+    }
+    .container{padding:22px 28px 34px;max-width:1560px;margin:0 auto}
+    .filters{
+      display:grid;
+      grid-template-columns:repeat(4,minmax(180px,1fr));
+      gap:14px;
+      margin-bottom:18px;
+    }
+    .filter-card,.card,.panel{
+      background:var(--card);
+      border:1px solid var(--line);
+      border-radius:16px;
+      box-shadow:0 6px 20px rgba(0,0,40,.06);
+    }
+    .filter-card{padding:14px 16px}
+    label{display:block;font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:7px}
+    select{
+      width:100%;
+      padding:10px 12px;
+      border:1px solid var(--line);
+      border-radius:10px;
+      background:white;
+      font-size:14px;
+      outline:none;
+    }
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+    .card{padding:16px;position:relative;overflow:hidden;min-height:118px}
+    .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--siemens-teal)}
+    .card.danger::before{background:var(--siemens-red)}
+    .card.good::before{background:var(--siemens-green)}
+    .card.warn::before{background:var(--siemens-yellow)}
+    .card .label{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+    .card .value{font-size:28px;font-weight:800;margin-top:9px;color:var(--siemens-dark)}
+    .card .sub{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.35}
+    .grid{display:grid;grid-template-columns:1.3fr .7fr;gap:18px;margin-bottom:18px}
+    .panel{padding:18px}
+    .panel h2{margin:0 0 4px;font-size:18px;color:var(--siemens-dark)}
+    .panel .desc{margin:0 0 12px;color:var(--muted);font-size:12px}
+    .chart{height:380px;width:100%}
+    .chart.small{height:310px}
+    .table-wrap{overflow:auto;border-radius:12px;border:1px solid var(--line)}
+    table{width:100%;border-collapse:collapse;background:white;font-size:13px;min-width:1020px}
+    th{background:#E9F2F5;color:var(--siemens-dark);text-align:right;padding:10px;border-bottom:1px solid var(--line);font-weight:800;white-space:nowrap}
+    th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:inherit;z-index:1}
+    td{padding:9px 10px;border-bottom:1px solid #EEF3F6;text-align:right;white-space:nowrap}
+    tr.section td{background:#F0F6F8;font-weight:800;color:var(--siemens-blue)}
+    .status-good{background:#DFF7EF;color:#006B4A;font-weight:800;border-radius:999px;padding:4px 8px;display:inline-block}
+    .status-bad{background:#FFE4E8;color:#B00020;font-weight:800;border-radius:999px;padding:4px 8px;display:inline-block}
+    .formula{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+    .formula div{background:#F8FBFC;border:1px dashed var(--line);border-radius:12px;padding:12px;font-size:12px;color:var(--muted)}
+    .formula b{color:var(--siemens-dark)}
+    .footer{font-size:12px;color:var(--muted);margin-top:18px;text-align:right}
+    @media(max-width:1100px){.filters,.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.formula{grid-template-columns:1fr}}
+    @media(max-width:650px){.filters,.kpis{grid-template-columns:1fr}.topbar{flex-direction:column;align-items:flex-start}.container{padding:16px}.chart{height:330px}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="title">
+      <h1>SQM Scorecard | Incoming Quality & Supplier Incidents</h1>
+      <p>Monthly and Fiscal Year performance view for Complaint Rate, PPMs and Production Supplier Incident Rate.</p>
+    </div>
+    <div class="badge">Siemens SQM Indicators</div>
+  </header>
+
+  <main class="container">
+    <section class="filters">
+      <div class="filter-card">
+        <label for="fyFilter">Fiscal Year</label>
+        <select id="fyFilter">
+          <option value="FY26">FY26 YTD</option>
+          <option value="FY25">FY25</option>
+        </select>
+      </div>
+      <div class="filter-card">
+        <label for="indicatorFilter">Main Indicator</label>
+        <select id="indicatorFilter">
+          <option value="CR">Complaint Rate / SIR</option>
+          <option value="PPM">PPMs</option>
+          <option value="SIRP">Production SIR%</option>
+          <option value="ALL">All indicators</option>
+        </select>
+      </div>
+      <div class="filter-card">
+        <label for="viewFilter">Chart View</label>
+        <select id="viewFilter">
+          <option value="monthly">Monthly</option>
+          <option value="ytd">YTD Trend</option>
+        </select>
+      </div>
+      <div class="filter-card">
+        <label for="monthFilter">Month Scope</label>
+        <select id="monthFilter">
+          <option value="available">Available months only</option>
+          <option value="all">Full fiscal year</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="kpis" id="kpiCards"></section>
+
+    <section class="grid">
+      <div class="panel">
+        <h2 id="mainChartTitle">Indicator Monthly Performance</h2>
+        <p class="desc">Bars show monthly value. Red line shows YTD. Blue line shows target / good threshold.</p>
+        <div id="mainChart" class="chart"></div>
+      </div>
+      <div class="panel">
+        <h2>FY Overview</h2>
+        <p class="desc">Comparison of FY25 and selected FY YTD performance.</p>
+        <div id="fyChart" class="chart small"></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="panel">
+        <h2>Monthly Scorecard Table</h2>
+        <p class="desc">Core SQM indicators by fiscal month. Future months are shown as blank when data is not yet available.</p>
+        <div class="table-wrap"><table id="scoreTable"></table></div>
+      </div>
+      <div class="panel">
+        <h2>Indicator Health</h2>
+        <p class="desc">Quick interpretation based on current YTD versus target.</p>
+        <div id="healthSummary"></div>
+        <div class="formula">
+          <div><b>CR / SIR</b><br>Rejected Lots ÷ Received Lots</div>
+          <div><b>PPM</b><br>Rejected Parts ÷ Received Parts × 1,000,000</div>
+          <div><b>SIRp</b><br>Production Incidents ÷ Received Lots</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">Generated dashboard concept for SQM scorecards. Data embedded from provided FY25/FY26 values.</div>
+  </main>
+
+<script>
+google.charts.load('current', {'packages':['corechart','bar']});
+google.charts.setOnLoadCallback(init);
+
+const months = ['Oct','Nov','Dec','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep'];
+
+const data = {
+  FY25: {
+    label: 'FY25',
+    crTarget: 0.00199,
+    sirpTarget: 0.00080,
+    ppmTarget: 985,
+    crRejectedLots: [15,10,4,12,10,11,9,10,8,9,10,11],
+    crReceivedLots: [6857,6789,5276,7256,6030,5908,5213,5177,4644,5286,4829,4696],
+    ppmReceivedParts: [28246,12450,1080,61532,24233,13783,100199,62145,121467,63056,129209,37219],
+    ppmReceivedPartsDen: [106261486,117990432,88464059,131046777,126419766,122502865,106862487,103640218,97822684,118623795,80482437,90097178],
+    ppmRejectedParts: [267,106,12,470,192,113,938,600,1242,532,1605,413],
+    sirpRejectedLots: [11,3,2,7,3,8,8,3,6,5,3,5],
+    sirpReceivedLots: [6857,6789,5276,7256,6030,5908,5213,5177,4644,5286,4829,4696]
+  },
+  FY26: {
+    label: 'FY26 YTD',
+    crTarget: 0.00180,
+    sirpTarget: 0.00085,
+    ppmTarget: 985,
+    crRejectedLots: [11,8,6,8,10,8,7,11,null,null,null,null],
+    crReceivedLots: [5369,5014,3865,4978,5230,5110,5169,4884,null,null,null,null],
+    ppmReceivedParts: [315903,11663,25904,11152,11082,156239,22694,18491,null,null,null,null],
+    ppmReceivedPartsDen: [141076035,101254420,75842303,94151488,92442793,97718401,90985300,79468604,null,null,null,null],
+    ppmRejectedParts: [2239,115,342,118,120,1599,249,233,null,null,null,null],
+    sirpRejectedLots: [6,4,2,4,7,7,4,8,null,null,null,null],
+    sirpReceivedLots: [5369,5014,3865,4978,5230,5110,5169,4884,null,null,null,null]
+  }
+};
+
+function valid(v){ return v !== null && v !== undefined && !Number.isNaN(v); }
+function sum(arr){ return arr.filter(valid).reduce((a,b)=>a+Number(b),0); }
+function pct(v){ return valid(v) ? (v*100).toFixed(3)+'%' : '-'; }
+function ppm(v){ return valid(v) ? Math.round(v).toLocaleString() : '-'; }
+function num(v){ return valid(v) ? Number(v).toLocaleString() : '-'; }
+function rate(n,d){ return d > 0 ? n/d : null; }
+
+function getMetrics(fy){
+  const d = data[fy];
+  const cr = d.crRejectedLots.map((r,i)=> valid(r) && valid(d.crReceivedLots[i]) ? r/d.crReceivedLots[i] : null);
+  const ppmValues = d.ppmRejectedParts.map((r,i)=> valid(r) && valid(d.ppmReceivedPartsDen[i]) ? r/d.ppmReceivedPartsDen[i]*1000000 : null);
+  const sirp = d.sirpRejectedLots.map((r,i)=> valid(r) && valid(d.sirpReceivedLots[i]) ? r/d.sirpReceivedLots[i] : null);
+  return {cr, ppm: ppmValues, sirp};
+}
+
+function getYTD(values, nums, dens, multiplier=1){
+  let cumN=0, cumD=0;
+  return values.map((_,i)=>{
+    if(valid(nums[i]) && valid(dens[i])){ cumN += nums[i]; cumD += dens[i]; return cumD>0 ? cumN/cumD*multiplier : null; }
+    return cumD>0 ? cumN/cumD*multiplier : null;
+  });
+}
+
+function currentMonths(d, scope){
+  if(scope === 'all') return months.map((m,i)=>i);
+  return months.map((m,i)=>i).filter(i=> valid(d.crReceivedLots[i]) || valid(d.ppmReceivedPartsDen[i]) || valid(d.sirpReceivedLots[i]));
+}
+
+function selectedIndicatorLabel(ind){
+  return ind === 'CR' ? 'Complaint Rate / SIR' : ind === 'PPM' ? 'PPMs' : ind === 'SIRP' ? 'Production SIR%' : 'All Indicators';
+}
+
+function init(){
+  document.querySelectorAll('select').forEach(s=>s.addEventListener('change', render));
+  render();
+}
+
+function render(){
+  const fy = document.getElementById('fyFilter').value;
+  const indicator = document.getElementById('indicatorFilter').value;
+  const view = document.getElementById('viewFilter').value;
+  const scope = document.getElementById('monthFilter').value;
+  renderCards(fy);
+  renderMainChart(fy, indicator, view, scope);
+  renderFYChart(fy);
+  renderTable(fy, scope);
+  renderHealth(fy);
+}
+
+function renderCards(fy){
+  const d = data[fy];
+  const m = getMetrics(fy);
+  const crYtd = rate(sum(d.crRejectedLots), sum(d.crReceivedLots));
+  const ppmYtd = rate(sum(d.ppmRejectedParts), sum(d.ppmReceivedPartsDen))*1000000;
+  const sirpYtd = rate(sum(d.sirpRejectedLots), sum(d.sirpReceivedLots));
+  const cards = [
+    {label:'Received Lots',value:num(sum(d.crReceivedLots)),sub:'Incoming lots received in selected FY scope',cls:'good'},
+    {label:'Rejected Lots',value:num(sum(d.crRejectedLots)),sub:'Lots with complaint / supplier incident',cls: crYtd>d.crTarget?'danger':'good'},
+    {label:'Complaint Rate / SIR',value:pct(crYtd),sub:`Target: ${pct(d.crTarget)}`,cls: crYtd>d.crTarget?'danger':'good'},
+    {label:'PPMs',value:ppm(ppmYtd),sub:`Target: ${num(d.ppmTarget)}`,cls: ppmYtd>d.ppmTarget?'danger':'good'},
+    {label:'Received Parts',value:num(sum(d.ppmReceivedPartsDen)),sub:'Denominator for PPM indicator',cls:'good'},
+    {label:'Rejected Parts',value:num(sum(d.ppmRejectedParts)),sub:'Rejected defective parts',cls: ppmYtd>d.ppmTarget?'danger':'good'},
+    {label:'Production SIR%',value:pct(sirpYtd),sub:`Target: ${pct(d.sirpTarget)}`,cls: sirpYtd>d.sirpTarget?'danger':'good'},
+    {label:'Production Incidents',value:num(sum(d.sirpRejectedLots)),sub:'Supplier incidents detected in production',cls: sirpYtd>d.sirpTarget?'danger':'good'}
+  ];
+  d3.select('#kpiCards').html('').selectAll('div').data(cards).enter().append('div')
+    .attr('class',d=>`card ${d.cls}`)
+    .html(d=>`<div class="label">${d.label}</div><div class="value">${d.value}</div><div class="sub">${d.sub}</div>`);
+}
+
+function renderMainChart(fy, indicator, view, scope){
+  const d = data[fy];
+  const idxs = currentMonths(d, scope);
+  document.getElementById('mainChartTitle').textContent = selectedIndicatorLabel(indicator) + ' | ' + d.label;
+
+  if(indicator === 'ALL'){
+    const table = new google.visualization.DataTable();
+    table.addColumn('string','Month');
+    table.addColumn('number','CR %');
+    table.addColumn('number','PPM / 10000');
+    table.addColumn('number','SIRp %');
+    const metrics = getMetrics(fy);
+    idxs.forEach(i=> table.addRow([
+      months[i],
+      valid(metrics.cr[i]) ? metrics.cr[i]*100 : null,
+      valid(metrics.ppm[i]) ? metrics.ppm[i]/10000 : null,
+      valid(metrics.sirp[i]) ? metrics.sirp[i]*100 : null
+    ]));
+    const chart = new google.visualization.ComboChart(document.getElementById('mainChart'));
+    chart.draw(table,{legend:{position:'top'},chartArea:{width:'78%',height:'68%'},seriesType:'bars',series:{1:{type:'line'},2:{type:'line'}},colors:['#00CCCC','#E4002B','#005F87'],vAxis:{title:'Scaled values'},hAxis:{slantedText:true}});
+    return;
+  }
+
+  let values, ytd, target, formatAsPct=false, titleAxis='';
+  if(indicator === 'CR'){
+    values = getMetrics(fy).cr.map(v=>valid(v)?v*100:null);
+    ytd = getYTD(values,d.crRejectedLots,d.crReceivedLots,100);
+    target = d.crTarget*100; formatAsPct=true; titleAxis='Complaint Rate %';
+  } else if(indicator === 'PPM'){
+    values = getMetrics(fy).ppm;
+    ytd = getYTD(values,d.ppmRejectedParts,d.ppmReceivedPartsDen,1000000);
+    target = d.ppmTarget; titleAxis='PPM';
+  } else {
+    values = getMetrics(fy).sirp.map(v=>valid(v)?v*100:null);
+    ytd = getYTD(values,d.sirpRejectedLots,d.sirpReceivedLots,100);
+    target = d.sirpTarget*100; formatAsPct=true; titleAxis='Production SIR %';
+  }
+
+  const table = new google.visualization.DataTable();
+  table.addColumn('string','Month');
+  table.addColumn('number','Month');
+  table.addColumn('number','YTD');
+  table.addColumn('number','Target');
+  idxs.forEach(i=> table.addRow([months[i], values[i], ytd[i], target]));
+
+  const chart = new google.visualization.ComboChart(document.getElementById('mainChart'));
+  chart.draw(table,{
+    legend:{position:'top'},
+    chartArea:{width:'78%',height:'68%'},
+    seriesType:'bars',
+    series:{1:{type:'line',lineWidth:3,pointSize:5},2:{type:'line',lineWidth:2}},
+    colors:['#7C83FF','#E4002B','#005F87'],
+    vAxis:{title:titleAxis,format:formatAsPct?'#.##':'short'},
+    hAxis:{slantedText:true},
+    annotations:{alwaysOutside:true}
+  });
+}
+
+function renderFYChart(selectedFY){
+  const rows = Object.keys(data).map(fy=>{
+    const d = data[fy];
+    return [fy, rate(sum(d.crRejectedLots),sum(d.crReceivedLots))*100, rate(sum(d.ppmRejectedParts),sum(d.ppmReceivedPartsDen))*1000000, rate(sum(d.sirpRejectedLots),sum(d.sirpReceivedLots))*100];
+  });
+  const table = new google.visualization.DataTable();
+  table.addColumn('string','FY');
+  table.addColumn('number','CR %');
+  table.addColumn('number','PPM / 10000');
+  table.addColumn('number','SIRp %');
+  rows.forEach(r=>table.addRow([r[0],r[1],r[2]/10000,r[3]]));
+  const chart = new google.visualization.ColumnChart(document.getElementById('fyChart'));
+  chart.draw(table,{legend:{position:'top'},chartArea:{width:'75%',height:'65%'},colors:['#00CCCC','#E4002B','#005F87'],vAxis:{title:'Scaled indicators'},hAxis:{title:'Fiscal Year'}});
+}
+
+function renderTable(fy, scope){
+  const d = data[fy];
+  const idxs = currentMonths(d, scope);
+  const cr = getMetrics(fy).cr;
+  const ppms = getMetrics(fy).ppm;
+  const sirp = getMetrics(fy).sirp;
+  const crYtd = getYTD(cr,d.crRejectedLots,d.crReceivedLots,1);
+  const ppmYtd = getYTD(ppms,d.ppmRejectedParts,d.ppmReceivedPartsDen,1000000);
+  const sirpYtd = getYTD(sirp,d.sirpRejectedLots,d.sirpReceivedLots,1);
+  const rows = [
+    ['CR','Received Lots', d.crReceivedLots, num],
+    ['CR','Rejected Lots', d.crRejectedLots, num],
+    ['CR','Complaint Rate', cr, pct],
+    ['CR','CR YTD', crYtd, pct],
+    ['PPM','Received Parts', d.ppmReceivedPartsDen, num],
+    ['PPM','Rejected Parts', d.ppmRejectedParts, num],
+    ['PPM','PPM', ppms, ppm],
+    ['PPM','PPM YTD', ppmYtd, ppm],
+    ['SIRp','Production Incidents', d.sirpRejectedLots, num],
+    ['SIRp','Production SIR%', sirp, pct],
+    ['SIRp','Production SIR% YTD', sirpYtd, pct]
+  ];
+  let html = `<thead><tr><th>Indicator</th><th>Metric</th>${idxs.map(i=>`<th>${months[i]}</th>`).join('')}<th>Total / YTD</th></tr></thead><tbody>`;
+  rows.forEach(r=>{
+    const vals = idxs.map(i=>`<td>${r[3](r[2][i])}</td>`).join('');
+    let total;
+    if(r[1].includes('Rate') || r[1].includes('SIR%')) total = r[3](r[2].filter(valid).slice(-1)[0]);
+    else if(r[1].includes('PPM')) total = r[3](r[2].filter(valid).slice(-1)[0]);
+    else total = num(sum(r[2]));
+    html += `<tr><td>${r[0]}</td><td>${r[1]}</td>${vals}<td><b>${total}</b></td></tr>`;
+  });
+  html += '</tbody>';
+  document.getElementById('scoreTable').innerHTML = html;
+}
+
+function renderHealth(fy){
+  const d = data[fy];
+  const cr = rate(sum(d.crRejectedLots),sum(d.crReceivedLots));
+  const ppmYtd = rate(sum(d.ppmRejectedParts),sum(d.ppmReceivedPartsDen))*1000000;
+  const sirp = rate(sum(d.sirpRejectedLots),sum(d.sirpReceivedLots));
+  const items = [
+    {name:'Complaint Rate / SIR', value:pct(cr), target:pct(d.crTarget), ok:cr<=d.crTarget},
+    {name:'PPMs', value:ppm(ppmYtd), target:num(d.ppmTarget), ok:ppmYtd<=d.ppmTarget},
+    {name:'Production SIR%', value:pct(sirp), target:pct(d.sirpTarget), ok:sirp<=d.sirpTarget}
+  ];
+  d3.select('#healthSummary').html('').selectAll('div').data(items).enter().append('div')
+    .style('display','flex').style('justify-content','space-between').style('align-items','center')
+    .style('padding','12px 0').style('border-bottom','1px solid #EEF3F6')
+    .html(d=>`<div><b>${d.name}</b><br><span style="color:#6B7A86;font-size:12px">YTD ${d.value} vs target ${d.target}</span></div><div>${d.ok?'<span class="status-good">On target</span>':'<span class="status-bad">Above target</span>'}</div>`);
+}
+</script>
+</body>
+</html>
